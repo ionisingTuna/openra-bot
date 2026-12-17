@@ -1,11 +1,10 @@
 import keyboard
 import time
-import cv2
-import numpy as np
-from matplotlib import pyplot as plt
 import pyautogui
 import pydirectinput
-import threading
+
+# Note: opencv-python must be installed for confidence-based template
+# matching in pyautogui, but it does not need to be imported here.
 
 visited_building_spots = []
 free_building_spots = []
@@ -13,7 +12,7 @@ free_building_spots = []
 BUILDING_SPACING = 75
 #BUILDING_SPACING = 50
 
-# BUILD TIMES
+# BUILD TIMES (halved vs. the in-game defaults, which are kept below)
 '''
 POWER_PLANT_BUILD_TIME = 8
 BARRACKS_BUILD_TIME = 12
@@ -22,7 +21,6 @@ WAR_FACTORY_BUILD_TIME = 48
 SERVICE_DEPOT_BUILD_TIME = 29
 LIGHT_TANK_BUILD_TIME = 17
 '''
-# BUILD TIMES HALVED
 POWER_PLANT_BUILD_TIME = 4
 BARRACKS_BUILD_TIME = 6
 ORE_REFINERY_BUILD_TIME = 17
@@ -32,162 +30,113 @@ LIGHT_TANK_BUILD_TIME = 9
 
 CONFIDENCE_VAL = 0.7
 
-def find_free_spot():
-    location = [0, 0]
-    free_spot_location = pyautogui.locateCenterOnScreen('12_free.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 12")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[1] -= BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('12_free_2.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 12_2")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[1] -= BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('3_free.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 3_1")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[0] += BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('6_free.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 6_1")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[1] += BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('6_free_2.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 6_2")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[1] += BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('6_free_3.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 6_3")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[1] += BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('6_free_4.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 6_4")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[1] += BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('9_free_1.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 9_1")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[0] -= BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('9_free_2.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 9_2")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[0] -= BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('9_free_3.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 9_3")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[0] -= BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        free_spot_location = pyautogui.locateCenterOnScreen('9_free_4.png',confidence=CONFIDENCE_VAL)
-    if free_spot_location != None:
-        print("free_spot 9_4")
-        location = [free_spot_location[0], free_spot_location[1]]
-        location[0] -= BUILDING_SPACING
-        return location
-    if free_spot_location == None:
-        print("cannot find free spot")
+def locate_first(templates):
+    """Return the centre of the first template found on screen, else None."""
+    for template in templates:
+        location = pyautogui.locateCenterOnScreen(template, confidence=CONFIDENCE_VAL)
+        if location is not None:
+            return location
+    return None
+
+def require(location, what):
+    """Abort with a clear message when a template cannot be found."""
+    if location is None:
+        raise SystemExit("cannot find " + what + " on screen; aborting build order")
     return location
+
+def find_free_spot():
+    """Find a free building spot next to an existing building, or None."""
+    for template, dx, dy in [
+        ('12_free.png', 0, -BUILDING_SPACING),
+        ('12_free_2.png', 0, -BUILDING_SPACING),
+        ('3_free.png', BUILDING_SPACING, 0),
+        ('6_free.png', 0, BUILDING_SPACING),
+        ('6_free_2.png', 0, BUILDING_SPACING),
+        ('6_free_3.png', 0, BUILDING_SPACING),
+        ('6_free_4.png', 0, BUILDING_SPACING),
+        ('9_free_1.png', -BUILDING_SPACING, 0),
+        ('9_free_2.png', -BUILDING_SPACING, 0),
+        ('9_free_3.png', -BUILDING_SPACING, 0),
+        ('9_free_4.png', -BUILDING_SPACING, 0),
+    ]:
+        free_spot_location = pyautogui.locateCenterOnScreen(template, confidence=CONFIDENCE_VAL)
+        if free_spot_location is not None:
+            print("free_spot " + template)
+            return [free_spot_location[0] + dx, free_spot_location[1] + dy]
+    print("cannot find free spot")
+    return None
 
 def find_mcv():
     mcv_location = pyautogui.locateCenterOnScreen('mcv.png',confidence=CONFIDENCE_VAL)
     return mcv_location
 def find_deployed_mcv():
-    deployed_mcv_location = pyautogui.locateCenterOnScreen('deployed_mcv_grass_1.png',confidence=CONFIDENCE_VAL)
-    if deployed_mcv_location == None:
-        deployed_mcv_location = pyautogui.locateCenterOnScreen('deployed_mcv_grass_2.png',confidence=CONFIDENCE_VAL)
-    if deployed_mcv_location == None:
-        deployed_mcv_location = pyautogui.locateCenterOnScreen('deployed_mcv_grass_3.png',confidence=CONFIDENCE_VAL)
-    if deployed_mcv_location == None:
-        deployed_mcv_location = pyautogui.locateCenterOnScreen('deployed_mcv_grass_4.png',confidence=CONFIDENCE_VAL)
-    return deployed_mcv_location
+    return locate_first([
+        'deployed_mcv_grass_1.png',
+        'deployed_mcv_grass_2.png',
+        'deployed_mcv_grass_3.png',
+        'deployed_mcv_grass_4.png',
+    ])
 def click_mcv():
-    mcv_location = pyautogui.locateCenterOnScreen('mcv.png',confidence=CONFIDENCE_VAL)
-    if mcv_location == None:
-        mcv_location = pyautogui.locateCenterOnScreen('mcv_grass.png',confidence=CONFIDENCE_VAL)
-    if mcv_location == None:
-        mcv_location = pyautogui.locateCenterOnScreen('mcv_grass2.png',confidence=CONFIDENCE_VAL)
-    if mcv_location == None:
+    mcv_location = locate_first(['mcv.png', 'mcv_grass.png', 'mcv_grass2.png'])
+    if mcv_location is None:
         print("cannot find mcv")
     else:
         pyautogui.moveTo(mcv_location[0], mcv_location[1])
         pyautogui.click()
         return mcv_location
 def deploy_mcv():
-    click_mcv()
-    pyautogui.click(button='right')
+    if click_mcv() is not None:
+        pyautogui.click(button='right')
 def click_power_plant_menu():
-    power_plant_menu_location = pyautogui.locateCenterOnScreen('power_plant_menu.png',confidence=CONFIDENCE_VAL)
-    if power_plant_menu_location == None:
-        power_plant_menu_location = pyautogui.locateCenterOnScreen('power_plant_menu2.png',confidence=CONFIDENCE_VAL)
-    if power_plant_menu_location == None:
-        power_plant_menu_location = pyautogui.locateCenterOnScreen('power_plant_menu_3.png',confidence=CONFIDENCE_VAL)
+    power_plant_menu_location = require(locate_first([
+        'power_plant_menu.png',
+        'power_plant_menu2.png',
+        'power_plant_menu_3.png',
+    ]), "the power plant menu icon")
     pyautogui.moveTo(power_plant_menu_location[0], power_plant_menu_location[1])
     pyautogui.click()
     time.sleep(POWER_PLANT_BUILD_TIME)
     pyautogui.click()
 def click_barracks_menu():
-    barracks_menu_location = pyautogui.locateCenterOnScreen('allied_barracks_menu_1.png',confidence=CONFIDENCE_VAL)
-    if barracks_menu_location == None:
-        barracks_menu_location = pyautogui.locateCenterOnScreen('allied_barracks_menu_2.png',confidence=CONFIDENCE_VAL)
+    barracks_menu_location = require(locate_first([
+        'allied_barracks_menu_1.png',
+        'allied_barracks_menu_2.png',
+    ]), "the barracks menu icon")
     pyautogui.moveTo(barracks_menu_location[0], barracks_menu_location[1])
     pyautogui.click()
     time.sleep(BARRACKS_BUILD_TIME)
     pyautogui.click()
 def click_ore_menu():
-    ore_menu_location = pyautogui.locateCenterOnScreen('ore_menu_1.png',confidence=CONFIDENCE_VAL)
+    ore_menu_location = require(locate_first(['ore_menu_1.png']), "the ore refinery menu icon")
     pyautogui.moveTo(ore_menu_location[0], ore_menu_location[1])
     pyautogui.click()
     time.sleep(ORE_REFINERY_BUILD_TIME)
     pyautogui.click()
 def click_war_factory_menu():
-    war_factory_menu_location = pyautogui.locateCenterOnScreen('war_factory_menu_1.png',confidence=CONFIDENCE_VAL)
+    war_factory_menu_location = require(locate_first(['war_factory_menu_1.png']), "the war factory menu icon")
     pyautogui.moveTo(war_factory_menu_location[0], war_factory_menu_location[1])
     pyautogui.click()
     time.sleep(WAR_FACTORY_BUILD_TIME)
     pyautogui.click()
 def click_service_depot_menu():
-    service_depot_menu_location = pyautogui.locateCenterOnScreen('service_depot_menu_1.png',confidence=CONFIDENCE_VAL)
+    service_depot_menu_location = require(locate_first(['service_depot_menu_1.png']), "the service depot menu icon")
     pyautogui.moveTo(service_depot_menu_location[0], service_depot_menu_location[1])
     pyautogui.click()
     time.sleep(SERVICE_DEPOT_BUILD_TIME)
     pyautogui.click()
 def click_tank_context_menu():
-    tank_context_menu_location = pyautogui.locateCenterOnScreen('tank_context_menu.png',confidence=CONFIDENCE_VAL)
-    if tank_context_menu_location == None:
-        tank_context_menu_location = pyautogui.locateCenterOnScreen('tank_context_menu_2.png',confidence=CONFIDENCE_VAL)
+    tank_context_menu_location = require(locate_first([
+        'tank_context_menu.png',
+        'tank_context_menu_2.png',
+    ]), "the tank context menu icon")
     pyautogui.moveTo(tank_context_menu_location[0], tank_context_menu_location[1])
     pyautogui.click()
 def build_light_tank(amount):
     click_tank_context_menu()
-    light_tank_menu_location = pyautogui.locateCenterOnScreen('light_tank_menu_1.png',confidence=CONFIDENCE_VAL)
-    if light_tank_menu_location == None:
-        light_tank_menu_location = pyautogui.locateCenterOnScreen('light_tank_menu_2.png',confidence=CONFIDENCE_VAL)
+    light_tank_menu_location = require(locate_first([
+        'light_tank_menu_1.png',
+        'light_tank_menu_2.png',
+    ]), "the light tank menu icon")
     pyautogui.moveTo(light_tank_menu_location[0], light_tank_menu_location[1])
     msg = "Building "+str(amount)+  " Light Tanks"
     print(msg)
@@ -204,7 +153,6 @@ keyboard.press('q')
 keyboard.press('q')
 pydirectinput.press('q')
 pydirectinput.press('q')
-#mcv_loc = find_deployed_mcv()
 mcv_loc = pyautogui.position()
 free_building_spots = [
     [mcv_loc[0], mcv_loc[1]-BUILDING_SPACING], # top
@@ -218,10 +166,12 @@ free_building_spots = [
 ]
 
 def find_managed_spot():
+    if not free_building_spots:
+        raise SystemExit("ran out of managed building spots; aborting build order")
     return free_building_spots.pop()
 
 time.sleep(1)
-print("Deploying Power Plant, 8 second wait")
+print("Deploying Power Plant, " + str(POWER_PLANT_BUILD_TIME) + " second wait")
 click_power_plant_menu()
 mcv_loc = find_deployed_mcv()
 #pyautogui.moveTo(find_free_spot())
