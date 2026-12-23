@@ -56,3 +56,26 @@ than clicking blind.
 
 Offline skirmishes only. Do not use this in multiplayer; automation is
 not fair to other players.
+
+
+## Code architecture
+
+```mermaid
+flowchart TD
+    Match["Local OpenRA skirmish"] --> Screen["Screenshot and template matching"]
+    PNG["PNG templates from the repository"] --> Screen
+    Screen --> Bot["bot.py: scripted opening and placement"]
+    Bot --> Input["PyAutoGUI and pydirectinput"]
+    Input --> Match
+    Screen --> Stop["Stop when a required match is missing"]
+```
+
+## Setup
+
+```mermaid
+flowchart TD
+    Repo["Clone on Windows with Python 3"] --> Deps["pip install -r requirements.txt"]
+    Deps --> Start["Open an offline skirmish with the Red Alert mod"]
+    Start --> Resolve["Match display resolution and scale to the templates"]
+    Resolve --> Run["Run bot.py and follow the README controls"]
+```
