@@ -1,58 +1,42 @@
-# openra-bot
+# OpenRA Bot
 
-A build-order bot for [OpenRA](https://www.openra.net/) (the open source
-Command & Conquer: Red Alert engine). It plays the opening of a skirmish
-match hands-free: it watches the screen with OpenCV template matching and
-drives the mouse and keyboard with PyAutoGUI / pydirectinput.
+A Rust bot for the opening of an **offline Allied skirmish** in [OpenRA Red Alert](https://www.openra.net/). It deploys the MCV, places seven buildings in the original order, and queues five light tanks. It watches the game window using PNG template matching and sends normal Windows mouse and keyboard input. It does not read game memory or change game files.
 
-This is an experiment, not a finished product. It was written against one
-machine's resolution and UI layout, and the template images are tuned to
-that setup.
+```mermaid
+flowchart TD
+    A[Load PNG templates] --> B[Press T in the offline skirmish]
+    B --> C[Capture the game client and match templates]
+    C --> D{Match found and game still focused?}
+    D -->|Yes| E[Deploy, build, place or queue]
+    E -->|More steps| C
+    E -->|Opening complete| F[Exit]
+    D -->|No| G[Stop with an error]
+```
 
-## What it does
+## Run on Windows
 
-Run `bot.py`, switch to the game, and press `t`. The bot then:
+1. Install Rust 1.88 or later and clone this repo. In the repo directory, run `cargo build --release --locked`.
+2. Start an **offline** Red Alert skirmish as the Allies on a grassy map. Use windowed or borderless mode, leave the game window unobstructed, and centre the camera on the MCV with room to build. The script assumes the default construction-tab shortcut, `Q`.
+3. Run `cargo run --release --locked -- run --offline-skirmish`. Switch to the game and press and release `T`. Press `Esc` or switch away to stop. The bot runs once and exits when it has sent the queue clicks.
 
-1. Deploys the MCV.
-2. Builds and places, in order: power plant, barracks, ore refinery, war
-   factory, a second power plant, a second ore refinery, service depot.
-3. Queues 5 light tanks from the war factory.
+The build order is power plant, barracks, ore refinery, war factory, second power plant, second ore refinery, then service depot. The bot uses fixed placement offsets around the detected construction yard and timed waits from the original script. It can check that each click lands in the game client, but it cannot tell whether terrain is buildable, a structure was accepted, or the game queued every unit. Check those in-game. If construction is not ready before the next click, increase `--delay-scale` (for example, `--delay-scale 2`). `--spacing` changes the building offsets in pixels.
 
-Buildings are placed on managed spots in a spiral around the construction
-yard. The build times in `bot.py` are halved versions of the in-game
-defaults (the originals are kept in a comment).
+## Calibrate templates
 
-## Requirements
+The bundled crops are from one game setup. If the bot cannot find an image, recapture the named PNG from your own game window at the resolution, UI scale, and zoom you will play at. Use `--templates <folder>` to keep your crops separate. Each step needs at least one PNG from its group; see `Target::templates` in [`build_order.rs`](build_order.rs) for the filenames. Prefer a tight crop with visible contrast, and only lower `--confidence` after testing a saved screenshot.
 
-- Windows. `pydirectinput`, the `keyboard` global hotkey, and the helper
-  scripts (`test_bot.py`, `draw_on_screen.py`, which use `pywin32`) are
-  all Windows-oriented.
-- Python 3, then `pip install -r requirements.txt`.
-- OpenRA with the Red Alert mod, in a skirmish match as the Allies on a
-  grassy map (the building-placement templates are grass tiles).
-- The `keyboard` library may need the terminal to run as administrator.
+```sh
+cargo run --release --locked -- plan
+cargo run --release --locked -- match screenshot.png mcv.png
+```
 
-## The catch: template images
+`plan` and `match` work without Windows or a running game. `match` reports the centre and score of a match; it never sends input. The matcher compares greyscale patterns and does not rescale them. An entirely black capture typically means the display mode is not working with the screen capture; try windowed mode. If the game has a different window title, pass its exact title with `--window-title`.
 
-Every click is guided by matching one of the PNG templates in this repo
-against the screen (`confidence = 0.7`). Those templates were captured on
-the author's machine. On a different resolution, UI scale, or OpenRA
-version they will not match, and the bot will abort with a "cannot find"
-message. To run it yourself, expect to re-capture the templates on your
-own setup.
+## Code and checks
 
-If a template cannot be found the bot stops with a clear message rather
-than clicking blind.
+- `build_order.rs` defines the steps and placement offsets. The tests use simulated screen and input events.
+- `vision.rs` handles PNG loading and template matching. It uses a sample pass to screen candidates and then checks the full crop.
+- `windows.rs` captures the visible client and handles input. It stops when the game loses focus, moves or resizes, a target cannot be found, or you press `Esc`.
+- `cargo test --locked` runs the build-order, matcher, and CLI tests without running the game.
 
-## Other files
-
-- `test_bot.py` - experimental unit tracker: finds tanks and rangers on
-  screen and marks their trail with red pixels via `pywin32`.
-- `draw_on_screen.py` - a small `pywin32` toy that draws a random red
-  walk directly on the screen DC.
-- `archive.py` - commented-out OpenCV snippets kept for reference.
-
-## Fair play
-
-Offline skirmishes only. Do not use this in multiplayer; automation is
-not fair to other players.
+The old Python experiments are historical and are not used by Cargo. Live use is Windows-only. Multiplayer is out of scope; `--offline-skirmish` is an explicit acknowledgement, not network-mode detection.
