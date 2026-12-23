@@ -1,5 +1,7 @@
 # openra-bot
 
+> Promo video: [Watch the 8 second promo](promo/promo.mp4)
+
 A build-order bot for [OpenRA](https://www.openra.net/) (the open source
 Command & Conquer: Red Alert engine). It plays the opening of a skirmish
 match hands-free: it watches the screen with OpenCV template matching and
