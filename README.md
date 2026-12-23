@@ -9,6 +9,14 @@ This is an experiment, not a finished product. It was written against one
 machine's resolution and UI layout, and the template images are tuned to
 that setup.
 
+## Screenshots
+
+Synthetic examples with fictional data.
+
+![Synthetic opening base layout with buildings around the construction yard](screenshots/base-layout.png)
+
+![Synthetic opening build order checklist for an offline skirmish](screenshots/build-order.png)
+
 ## What it does
 
 Run `bot.py`, switch to the game, and press `t`. The bot then:
