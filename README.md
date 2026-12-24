@@ -26,16 +26,15 @@ Run `bot.py`, switch to the game, and press `t`. The bot then:
    factory, a second power plant, a second ore refinery, service depot.
 3. Queues 5 light tanks from the war factory.
 
-Buildings are placed on managed spots in a spiral around the construction
-yard. The build times in `bot.py` are halved versions of the in-game
-defaults (the originals are kept in a comment).
+Buildings are placed in preset spots around the construction yard. The
+build waits in `bot.py` retain the original shortened timings.
 
 ## Requirements
 
 - Windows. `pydirectinput`, the `keyboard` global hotkey, and the helper
-  scripts (`test_bot.py`, `draw_on_screen.py`, which use `pywin32`) are
+  scripts (`track_units.py`, `draw_on_screen.py`, which use `pywin32`) are
   all Windows-oriented.
-- Python 3, then `pip install -r requirements.txt`.
+- Python 3.10 or later, then `pip install -r requirements.txt`.
 - OpenRA with the Red Alert mod, in a skirmish match as the Allies on a
   grassy map (the building-placement templates are grass tiles).
 - The `keyboard` library may need the terminal to run as administrator.
@@ -52,9 +51,22 @@ own setup.
 If a template cannot be found the bot stops with a clear message rather
 than clicking blind.
 
+## Tests and CI
+
+The tests and strict type checks run on Python 3.10 in GitHub Actions for
+pull requests and pushes to `main`. They use a fake desktop, so OpenRA,
+Windows GUI libraries, screen capture and real mouse/keyboard input are
+not needed. The legacy screen experiments are not part of the test suite.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m mypy
+python -m unittest discover -s tests -v
+```
+
 ## Other files
 
-- `test_bot.py` - experimental unit tracker: finds tanks and rangers on
+- `track_units.py` - experimental unit tracker: finds tanks and rangers on
   screen and marks their trail with red pixels via `pywin32`.
 - `draw_on_screen.py` - a small `pywin32` toy that draws a random red
   walk directly on the screen DC.
