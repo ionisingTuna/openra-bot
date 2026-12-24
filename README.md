@@ -3,12 +3,11 @@
 A build-order bot for [OpenRA](https://www.openra.net/) (the open source
 Command & Conquer: Red Alert engine). It plays the opening of a skirmish
 match hands-free: it watches the screen with OpenCV template matching and
-drives the mouse and keyboard with PyAutoGUI / pydirectinput.
+sends mouse and keyboard input to the local game window.
 
-This is an experiment, not a finished product. It was written against one
-machine's resolution and UI layout, and the template images are tuned to
-that setup.
-
+The current Python path is tested on Linux/X11 against OpenRA Red Alert
+release-20250330. The original Windows script remains available as a legacy
+experiment.
 ## Screenshots
 
 Synthetic examples with fictional data.
@@ -17,39 +16,53 @@ Synthetic examples with fictional data.
 
 ![Synthetic opening build order checklist for an offline skirmish](screenshots/build-order.png)
 
-## What it does
+## Run the offline skirmish opener (Linux/X11)
 
-Run `bot.py`, switch to the game, and press `t`. The bot then:
+Use Python 3.10+ and [OpenRA Red Alert](https://www.openra.net/) release-20250330.
+The tested profile is in the separate [OpenRA Bot Rust repository](https://github.com/ionisingTuna/openra-bot-rust).
+Only its `reference-profile/` PNGs are needed, not Rust or a Rust build. Clone
+both repositories alongside each other, then from this Python repository run:
 
-1. Deploys the MCV.
-2. Builds and places, in order: power plant, barracks, ore refinery, war
-   factory, a second power plant, a second ore refinery, service depot.
-3. Queues 5 light tanks from the war factory.
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-x11.txt
+python skirmish.py run --templates ../openra-bot-rust/reference-profile --offline-skirmish
+```
 
-Buildings are placed in preset spots around the construction yard. The
-build waits in `bot.py` retain the original shortened timings.
+Use Red Alert in English at 1280 × 720 windowed, UI scale 1, default zoom, and
+default `F` (deploy) and `E` (buildings) shortcuts. Start a fresh offline Allied
+skirmish on open grass with ample cash and centre on the starting MCV (`Q`
+then `Home` if needed). With the game focused, press and release `F8`. The bot
+never refocuses the game; hold `Esc` briefly or switch to another window to stop.
 
-## Requirements
+It deploys the MCV, places a power plant, barracks, refinery, war factory, second
+power plant, second refinery and service depot, then queues five light tanks.
+It waits for `READY` and retries a placement if the game rejects it. It stops
+instead of guessing when a required target or confirmation is missing. A failed
+run may leave a partly built base; restart the skirmish or continue manually.
+The full sequence was tested using the reference crops in an offline local test
+with fast production and $20,000 starting cash.
 
-- Windows. `pydirectinput`, the `keyboard` global hotkey, and the helper
-  scripts (`track_units.py`, `draw_on_screen.py`, which use `pywin32`) are
-  all Windows-oriented.
-- Python 3.10 or later, then `pip install -r requirements.txt`.
-- OpenRA with the Red Alert mod, in a skirmish match as the Allies on a
-  grassy map (the building-placement templates are grass tiles).
-- The `keyboard` library may need the terminal to run as administrator.
+Before arming the bot, take an unscaled PNG of the game client with the
+undeployed MCV visible and run this no-input check:
 
-## The catch: template images
+```sh
+python skirmish.py check --templates ../openra-bot-rust/reference-profile --image start.png
+```
 
-Every click is guided by matching one of the PNG templates in this repo
-against the screen (`confidence = 0.7`). Those templates were captured on
-the author's machine. On a different resolution, UI scale, or OpenRA
-version they will not match, and the bot will abort with a "cannot find"
-message. To run it yourself, expect to re-capture the templates on your
-own setup.
+A match confirms the starting MCV crop, not all later screens. If your setup
+looks different, follow the Rust repo's `reference-profile/README.md` to capture
+replacement normal and `READY` PNGs. Centre the camera and use open terrain if
+placement stalls. `--delay-scale 2` gives buildings more time to finish;
+`--spacing 96` changes the initial ring of candidate placements.
 
-If a template cannot be found the bot stops with a clear message rather
-than clicking blind.
+## Legacy Windows experiment
+
+`python bot.py` still uses the older templates, Windows PyAutoGUI/pydirectinput
+and keyboard hotkey `t`. Install `requirements.txt` for this path. It has fixed
+waits and placements and is **not** verified on the current release. Use an
+offline skirmish only.
 
 ## Tests and CI
 
@@ -63,6 +76,9 @@ python -m pip install -r requirements-dev.txt
 python -m mypy
 python -m unittest discover -s tests -v
 ```
+
+For the X11 matcher and placement unit tests, install `requirements-x11.txt`
+and run `python -m unittest test_skirmish -v`. This test sends no input.
 
 ## Other files
 
